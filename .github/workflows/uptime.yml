@@ -5,7 +5,8 @@
 # before the domain or its security certificate runs out. GitHub may start a
 # scheduled run several minutes late when it is busy.
 #
-# Needs the repository secret SLACK_WEBHOOK_URL (a Slack incoming webhook). To test it: Actions > Website uptime > Run workflow.
+# Needs the repository secret SLACK_WEBHOOK_URL (a Slack incoming webhook).
+# To test it: Actions > Website uptime > Run workflow.
 
 name: Website uptime
 

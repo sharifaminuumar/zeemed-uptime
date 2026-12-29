@@ -1,4 +1,4 @@
-"""Opens the shop's website from outside and posts in Slack when it is down.
+"""Opens a website from outside and posts in Slack when it is down.
 
 Run about every 5 minutes by .github/workflows/uptime.yml. It never touches the
 website's code or data. Plain Python only, nothing to install.
@@ -17,9 +17,16 @@ import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+# --- Settings: change these for your own site -------------------------------
 DOMAIN = "zeemedtechnologies.shop"
 HOME = f"https://{DOMAIN}/"
 SITEMAP = f"https://{DOMAIN}/sitemap.xml"
+PAGE_PATH = "/products/"  # the second page checked: the first sitemap address containing this
+EXPECTED_TEXT = "zeemed"  # must appear on both pages, in any mix of capitals
+RENEW_DOMAIN = "Renew it at Namecheap, or the website and its links stop working."
+RENEW_CERTIFICATE = ("Vercel normally renews it by itself in its last month. "
+                     "If this message comes again at 14 days, check Domains in Vercel.")
+# -----------------------------------------------------------------------------
 RDAP = f"https://rdap.org/domain/{DOMAIN}"  # the public record of when a domain runs out
 TRIES, PAUSE, TIMEOUT = 3, 10, 20  # a single hiccup is not an outage
 WARN_DAYS = (30, 14, 7, 3, 1)  # one message as each of these is reached
@@ -46,16 +53,16 @@ def problem_with(open_page, tries=TRIES, pause=PAUSE):
 
 
 def open_home():
-    if "zeemed" not in fetch(HOME).lower():
+    if EXPECTED_TEXT.lower() not in fetch(HOME).lower():
         raise ValueError("the page opened but is not the shop's")
 
 
 def open_product():
     """The first product in the sitemap, so removing one product is no outage."""
-    found = re.search(r"<loc>\s*([^<]*/products/[^<\s]+)", fetch(SITEMAP))
+    found = re.search(rf"<loc>\s*([^<]*{re.escape(PAGE_PATH)}[^<\s]+)", fetch(SITEMAP))
     if not found:
         raise ValueError("no product page is listed in the sitemap")
-    if "zeemed" not in fetch(found.group(1)).lower():
+    if EXPECTED_TEXT.lower() not in fetch(found.group(1)).lower():
         raise ValueError("the page opened but is not the shop's")
 
 
@@ -150,10 +157,9 @@ def main(path):
     try:
         check_pages(state, now, slack, (("Home page", open_home), ("Product page", open_product)))
         check_expiry(state, now, slack, "domain", domain_expiry, (
-            f"The domain {DOMAIN}", "Renew it at Namecheap, or the website and its links stop working."))
+            f"The domain {DOMAIN}", RENEW_DOMAIN))
         check_expiry(state, now, slack, "certificate", certificate_expiry, (
-            f"The security certificate for {DOMAIN}", "Vercel normally renews it by itself in its last month. "
-            "If this message comes again at 14 days, check Domains in Vercel."))
+            f"The security certificate for {DOMAIN}", RENEW_CERTIFICATE))
         if os.environ.get("GITHUB_REPOSITORY"):
             check_expiry(state, now, slack, "schedule", schedule_expiry, (
                 "This website check", "GitHub switches it off after 60 days with no change to its repository. "
