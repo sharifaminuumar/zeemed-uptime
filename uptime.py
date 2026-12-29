@@ -27,7 +27,7 @@ RENEW_DOMAIN = "Renew it at Namecheap, or the website and its links stop working
 RENEW_CERTIFICATE = ("Vercel normally renews it by itself in its last month. "
                      "If this message comes again at 14 days, check Domains in Vercel.")
 # -----------------------------------------------------------------------------
-RDAP = f"https://rdap.org/domain/{DOMAIN}"  # the public record of when a domain runs out
+REGISTRIES = "https://data.iana.org/rdap/dns.json"  # which registry keeps each ending's records
 TRIES, PAUSE, TIMEOUT = 3, 10, 20  # a single hiccup is not an outage
 WARN_DAYS = (30, 14, 7, 3, 1)  # one message as each of these is reached
 
@@ -74,7 +74,13 @@ def certificate_expiry():
 
 
 def domain_expiry():
-    for event in json.loads(fetch(RDAP))["events"]:
+    """Asks the ending's own registry. Shared lookup sites such as rdap.org turn
+    GitHub's servers away for making too many requests."""
+    ending = DOMAIN.rsplit(".", 1)[-1].lower()
+    registry = next((urls[0] for endings, urls in json.loads(fetch(REGISTRIES))["services"] if ending in endings), None)
+    if registry is None:
+        raise ValueError(f"no public record is kept for .{ending} domains")
+    for event in json.loads(fetch(f"{registry.rstrip('/')}/domain/{DOMAIN}"))["events"]:
         if event["eventAction"] == "expiration":
             return datetime.fromisoformat(event["eventDate"][:19] + "+00:00")
     raise ValueError("the domain record gives no expiry date")

@@ -88,6 +88,19 @@ class Expiry(unittest.TestCase):
         self.assertEqual(find.call_count, 1)
 
 
+class Domain(unittest.TestCase):
+    def test_the_date_comes_from_the_endings_own_registry(self):
+        replies = {uptime.REGISTRIES: '{"services": [[["com"], ["https://x.invalid/"]], [["shop"], ["https://r.invalid/rdap/"]]]}',
+                   "https://r.invalid/rdap/domain/a.shop":
+                       '{"events": [{"eventAction": "registration", "eventDate": "2020-01-01T00:00:00Z"},'
+                       ' {"eventAction": "expiration", "eventDate": "2027-07-03T23:59:59.0Z"}]}'}
+        with mock.patch.object(uptime, "fetch", side_effect=replies.__getitem__):
+            with mock.patch.object(uptime, "DOMAIN", "a.shop"):
+                self.assertEqual(uptime.domain_expiry(), datetime(2027, 7, 3, 23, 59, 59, tzinfo=timezone.utc))
+            with mock.patch.object(uptime, "DOMAIN", "a.zz"), self.assertRaisesRegex(ValueError, "no public record"):
+                uptime.domain_expiry()
+
+
 class Schedule(unittest.TestCase):
     def test_sixty_days_are_counted_from_the_last_change(self):
         with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "a/b"}), \
