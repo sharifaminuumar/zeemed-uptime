@@ -1,0 +1,68 @@
+# Posts in Slack when the website stops opening.
+#
+# About every 5 minutes: opens the home page and one product page, and posts
+# once when either fails and once when both are back. Also warns from 30 days
+# before the domain or its security certificate runs out. GitHub may start a
+# scheduled run several minutes late when it is busy.
+#
+# Needs the repository secret SLACK_WEBHOOK_URL (a Slack incoming webhook). To test it: Actions > Website uptime > Run workflow.
+
+name: Website uptime
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_message:
+        description: Post a test message in Slack
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'live' || github.ref }}
+
+jobs:
+  test:
+    name: Uptime script tests
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest -v
+
+  check:
+    name: Check the website
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      # What was last reported. The newest saved copy is restored; a new one is
+      # saved only when something changed.
+      - uses: actions/cache/restore@v4
+        with:
+          path: uptime-state
+          key: uptime-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: uptime-state-
+
+      - id: check
+        run: python3 uptime.py uptime-state/uptime.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TEST_MESSAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_message }}
+
+      - uses: actions/cache/save@v4
+        if: always() && steps.check.outputs.changed == 'true'
+        with:
+          path: uptime-state
+          key: uptime-state-${{ github.run_id }}-${{ github.run_attempt }}
